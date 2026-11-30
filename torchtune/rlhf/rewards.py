@@ -109,7 +109,7 @@ def masked_mean(
     Returns:
         torch.Tensor: The mean tensor.
     """
-    return (x * mask).sum(dim=dim) / (mask.sum(dim=dim) + 1e-8)
+    return (x * mask).sum(dim=dim) / mask.sum(dim=dim).clamp_min(1)
 
 
 def masked_sum(
@@ -140,7 +140,7 @@ def masked_var(
         centered_values (torch.Tensor): The mean-centered tensor e.g. ``x - masked_mean(x)``.
         mask (torch.Tensor): The bool mask tensor, where True indicates the corresponding value in ``x``
             should participate in the mean calculation.
-        unbiased (bool): Whether to use the unbiased variance.
+        unbiased (bool): Whether to apply Bessel's correction when at least two values are unmasked.
 
     Returns:
         torch.Tensor: The variance tensor.
@@ -148,8 +148,8 @@ def masked_var(
     """
     var = masked_mean(centered_values.pow(2), mask)
     if unbiased:
-        mask_sum = mask.sum() + 1e-8
-        bessel_correction = mask_sum / (mask_sum - 1)
+        mask_count = mask.sum()
+        bessel_correction = mask_count / (mask_count - 1).clamp_min(1)
         var = var * bessel_correction
     return var
 
@@ -172,7 +172,10 @@ def whiten(
         mean = masked_mean(x, mask)
         var = masked_var(x - mean, mask)
     else:
-        mean, var = x.mean(), x.var()
+        mean = x.mean()
+        if x.numel() == 1:
+            return x.clone() if shift_mean else x - mean
+        var = x.var()
     whitened = (x - mean) * torch.rsqrt(var + 1e-8)
     if shift_mean:
         whitened += mean

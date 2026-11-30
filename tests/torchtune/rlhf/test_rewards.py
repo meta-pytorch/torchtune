@@ -235,3 +235,26 @@ class TestEstimateAdvantages:
         torch.testing.assert_close(
             advantages, expected_advantages, rtol=1e-4, atol=1e-4
         )
+
+    def test_estimate_advantages_with_one_unmasked_token(self):
+        values = torch.zeros(1, 2)
+        rewards = torch.tensor([[2.0, 0.0]])
+        masks = torch.tensor([[True, False]])
+
+        advantages, returns = rlhf.estimate_advantages(
+            values, rewards, gamma=1.0, lmbda=1.0, masks=masks
+        )
+
+        torch.testing.assert_close(advantages, rewards)
+        torch.testing.assert_close(returns, rewards)
+
+    def test_estimate_advantages_with_one_token(self):
+        values = torch.zeros(1, 1, dtype=torch.float16)
+        rewards = torch.tensor([[2.0]], dtype=torch.float16)
+
+        advantages, returns = rlhf.estimate_advantages(
+            values, rewards, gamma=1.0, lmbda=1.0
+        )
+
+        torch.testing.assert_close(advantages, rewards)
+        torch.testing.assert_close(returns, rewards)
