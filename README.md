@@ -370,7 +370,7 @@ If you find the torchtune library useful, please cite it in your work as below.
 @software{torchtune,
   title = {torchtune: PyTorch's finetuning library},
   author = {torchtune maintainers and contributors},
-  url = {https//github.com/pytorch/torchtune},
+  url = {https://github.com/pytorch/torchtune},
   license = {BSD-3-Clause},
   month = apr,
   year = {2024}
