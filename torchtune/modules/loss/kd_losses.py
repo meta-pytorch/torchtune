@@ -329,7 +329,7 @@ class ReverseKLWithChunkedOutputLoss(torch.nn.Module):
         # chunk and reshape labels (bsz, num_tokens, vocab) -> [(bsz*num_tokens/num_chunks, vocab)]
         labels = [
             target_chunk.reshape(-1)
-            for target_chunk in labels.chunk(self.num_output_chunks, dim=1)
+            for target_chunk in labels.tensor_split(self.num_output_chunks, dim=1)
         ]
 
         total_rkl_loss = 0.0
@@ -426,7 +426,7 @@ class SymmetricKLWithChunkedOutputLoss(torch.nn.Module):
         # chunk and reshape labels (bsz, num_tokens, vocab) -> [(bsz*num_tokens/num_chunks, vocab)]
         labels = [
             target_chunk.reshape(-1)
-            for target_chunk in labels.chunk(self.num_output_chunks, dim=1)
+            for target_chunk in labels.tensor_split(self.num_output_chunks, dim=1)
         ]
 
         total_sym_kl_loss = 0.0
