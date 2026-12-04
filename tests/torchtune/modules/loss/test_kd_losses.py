@@ -345,3 +345,37 @@ class TestSymmetricKLWithChunkedOutputLoss:
         # assert
         assert_expected(chunked_loss, expected_loss, rtol=1e-2, atol=1e-2)
         assert_expected(standard_loss, expected_loss, rtol=1e-2, atol=1e-2)
+
+
+class TestChunkedKDLossNonDivisibleSeqLen:
+    """The model splits logits with tensor_split; the loss must split labels the same way.
+
+    torch.chunk(n) and torch.tensor_split(n) produce different chunk sizes when the
+    sequence length is not divisible by n (e.g. 10 tokens / 3 chunks: chunk -> [4,4,2],
+    tensor_split -> [4,3,3]). The chunked RKL/SymmetricKL losses used chunk() for labels
+    while the model uses tensor_split() for logits, so the two got misaligned and raised
+    a shape error (or silently mis-normalized) whenever seq_len % num_chunks != 0.
+    """
+
+    def _inputs(self):
+        # seq_len=10, num_chunks=3 -> the problematic non-divisible case
+        batch_size, seq_len, vocab_size, num_chunks = 2, 10, 8, 3
+        student_logits = torch.randn(batch_size, seq_len, vocab_size)
+        teacher_logits = torch.randn(batch_size, seq_len, vocab_size)
+        labels = torch.randint(0, vocab_size, (batch_size, seq_len))
+        # The model's chunked_output() uses tensor_split; mirror that here.
+        student_chunks = student_logits.tensor_split(num_chunks, dim=1)
+        teacher_chunks = teacher_logits.tensor_split(num_chunks, dim=1)
+        return student_chunks, teacher_chunks, labels, num_chunks
+
+    def test_reverse_kl_with_nondivisible_seq_len(self):
+        student_chunks, teacher_chunks, labels, n = self._inputs()
+        loss_fn = ReverseKLWithChunkedOutputLoss(num_output_chunks=n, ignore_index=-100)
+        loss = loss_fn(student_chunks, teacher_chunks, labels)
+        assert torch.isfinite(loss), "loss must be finite for non-divisible seq_len"
+
+    def test_symmetric_kl_with_nondivisible_seq_len(self):
+        student_chunks, teacher_chunks, labels, n = self._inputs()
+        loss_fn = SymmetricKLWithChunkedOutputLoss(num_output_chunks=n, ignore_index=-100)
+        loss = loss_fn(student_chunks, teacher_chunks, labels)
+        assert torch.isfinite(loss), "loss must be finite for non-divisible seq_len"
