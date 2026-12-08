@@ -235,3 +235,17 @@ class TestEstimateAdvantages:
         torch.testing.assert_close(
             advantages, expected_advantages, rtol=1e-4, atol=1e-4
         )
+
+    def test_estimate_advantages_one_unmasked_token_is_finite(self):
+        values = torch.zeros(1, 2)
+        rewards = torch.tensor([[2.0, 0.0]])
+        one = torch.tensor([[True, False]])
+        two = torch.tensor([[True, True]])
+
+        advantages, returns = rlhf.estimate_advantages(values, rewards, 1.0, 1.0, masks=one)
+        torch.testing.assert_close(advantages, torch.tensor([[2.0, 0.0]]))
+        torch.testing.assert_close(returns, torch.tensor([[2.0, 0.0]]))
+
+        advantages, returns = rlhf.estimate_advantages(values, rewards, 1.0, 1.0, masks=two)
+        torch.testing.assert_close(advantages, torch.tensor([[1.7071068286895752, 0.2928932309150696]]))
+        torch.testing.assert_close(returns, torch.tensor([[2.0, 0.0]]))

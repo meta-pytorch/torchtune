@@ -148,9 +148,11 @@ def masked_var(
     """
     var = masked_mean(centered_values.pow(2), mask)
     if unbiased:
-        mask_sum = mask.sum() + 1e-8
-        bessel_correction = mask_sum / (mask_sum - 1)
-        var = var * bessel_correction
+        # A count of one plus 1e-8 is still 1 in float32, so the old
+        # correction divided by zero and turned that single advantage into NaN.
+        count = mask.sum()
+        if count > 1:
+            var = var * (count / (count - 1))
     return var
 
 
