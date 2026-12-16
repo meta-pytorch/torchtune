@@ -148,9 +148,13 @@ class GRPOCompletionLoss(nn.Module):
                 - clipfrac: Fraction of clipped policy ratios
         """
 
-        pi_old_logprobs = masked_sum(pi_old_logprobs, padding_masks)  # [B x G]
-        pi_logprobs = masked_sum(pi_logprobs, padding_masks)  # [B x G]
-        ref_logprobs = masked_sum(ref_logprobs, padding_masks)  # [B x G]
+        if padding_masks is None:
+            padding_masks = torch.ones_like(pi_logprobs, dtype=torch.bool)
+        valid_completions = padding_masks.any(dim=-1)
+
+        pi_old_logprobs = masked_sum(pi_old_logprobs, padding_masks, dim=-1)  # [B x G]
+        pi_logprobs = masked_sum(pi_logprobs, padding_masks, dim=-1)  # [B x G]
+        ref_logprobs = masked_sum(ref_logprobs, padding_masks, dim=-1)  # [B x G]
 
         ratios = torch.exp(pi_logprobs - pi_old_logprobs)  # [B x G]
         clipped_ratios = torch.clamp(
@@ -161,17 +165,17 @@ class GRPOCompletionLoss(nn.Module):
         policy_losses_unclipped = advantages * ratios  # [B x G]
 
         clipfrac = (policy_losses_clipped < policy_losses_unclipped).float()  # [B x G]
-        clipfrac = clipfrac.mean()  # scalar, only for logging
+        clipfrac = rlhf.masked_mean(clipfrac, valid_completions)
 
         policy_loss = torch.minimum(
             policy_losses_clipped, policy_losses_unclipped
         )  # [B x G]
-        policy_loss = policy_loss.mean()  # scalar
+        policy_loss = rlhf.masked_mean(policy_loss, valid_completions)  # scalar
 
         kl_loss = (
             torch.exp(ref_logprobs - pi_logprobs) - (ref_logprobs - pi_logprobs) - 1
         )  # [B x G]
-        kl_loss = rlhf.masked_mean(kl_loss, padding_masks)
+        kl_loss = rlhf.masked_mean(kl_loss, valid_completions)
 
         loss = -(policy_loss - self.kl_coeff * kl_loss)
 
@@ -179,7 +183,7 @@ class GRPOCompletionLoss(nn.Module):
             loss,
             policy_loss.detach(),
             kl_loss.detach(),
-            ratios.mean().detach(),
+            rlhf.masked_mean(ratios, valid_completions).detach(),
             clipfrac.detach(),
         )
 
