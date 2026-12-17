@@ -78,7 +78,7 @@ Each API and class should be clearly documented. Well-documented code is easier 
 Documentation is written in [RST](https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html) format.
 
 ### Adding a new class/method to the API References
-Once you've added an API that is meant to be exposed publically, you should add it to the appropriate rst file. For example, any new API within the [configs/](torchtune/configs)
+Once you've added an API that is meant to be exposed publically, you should add it to the appropriate rst file. For example, any new API within the [config/](torchtune/config)
 directory should be added to `api_ref_configs.rst`, [data/](torchtune/data) should be added to `api_ref_data.rst`, [datasets](torchtune/datasets) should be added to
 `api_ref_datasets.rst`, and so on. To add, it's as simple as adding the name of the exposed API somewhere in the appropriate RST file.
 
