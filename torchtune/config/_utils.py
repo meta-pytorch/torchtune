@@ -166,14 +166,14 @@ def _merge_yaml_and_cli_args(yaml_args: Namespace, cli_args: list[str]) -> DictC
                 )
             try:
                 _remove_key_by_dotpath(yaml_kwargs, dotpath)
-            except (KeyError, ValueError):
+            except KeyError:
                 raise ValueError(
                     f"Could not find key {dotpath} in yaml config to remove"
                 ) from None
             continue
         # Get other overrides that should be specified as key=value
         try:
-            k, v = arg.split("=")
+            k, v = arg.split("=", 1)
         except ValueError:
             raise ValueError(
                 f"Command-line overrides must be in the form of key=value, got {arg}"
