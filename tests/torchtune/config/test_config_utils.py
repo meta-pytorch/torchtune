@@ -288,4 +288,3 @@ class TestUtils:
             ValueError, match="Could not find key nonexistent in yaml config to remove"
         ):
             _merge_yaml_and_cli_args(yaml_args, cli_args)
-
