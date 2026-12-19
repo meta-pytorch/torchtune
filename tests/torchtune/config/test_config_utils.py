@@ -242,3 +242,49 @@ class TestUtils:
         cfg = copy.deepcopy(_CONFIG)
         with pytest.raises(KeyError, match="'i'"):
             _remove_key_by_dotpath(cfg, "i")
+
+    @mock.patch(
+        "torchtune.config._parse.OmegaConf.load", return_value=OmegaConf.create(_CONFIG)
+    )
+    def test_merge_yaml_and_cli_args_value_with_equals(self, mock_load):
+        parser = TuneRecipeArgumentParser("test parser")
+        yaml_args, cli_args = parser.parse_known_args(
+            [
+                "--config",
+                "test.yaml",
+                "g=lr=3e-4",
+                "output_dir=/tmp/run_bs=8_lr=1e-4",
+            ]
+        )
+        conf = _merge_yaml_and_cli_args(yaml_args, cli_args)
+        assert conf.g == "lr=3e-4"
+        assert conf.output_dir == "/tmp/run_bs=8_lr=1e-4"
+
+    @mock.patch(
+        "torchtune.config._parse.OmegaConf.load", return_value=OmegaConf.create(_CONFIG)
+    )
+    def test_merge_yaml_and_cli_args_remove_component_raises(self, mock_load):
+        parser = TuneRecipeArgumentParser("test parser")
+        yaml_args, cli_args = parser.parse_known_args(
+            [
+                "--config",
+                "test.yaml",
+                "~b",
+            ]
+        )
+        with pytest.raises(
+            ValueError, match="Removing components from CLI is not supported: ~b"
+        ):
+            _merge_yaml_and_cli_args(yaml_args, cli_args)
+
+        yaml_args, cli_args = parser.parse_known_args(
+            [
+                "--config",
+                "test.yaml",
+                "~nonexistent",
+            ]
+        )
+        with pytest.raises(
+            ValueError, match="Could not find key nonexistent in yaml config to remove"
+        ):
+            _merge_yaml_and_cli_args(yaml_args, cli_args)
