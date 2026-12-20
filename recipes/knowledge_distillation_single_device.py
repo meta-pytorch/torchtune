@@ -658,8 +658,12 @@ class KDRecipeSingleDevice(FTRecipeInterface):
                 num_tokens += current_num_tokens
 
                 class_loss, kd_loss = self._loss_step(batch)
-                running_class_loss += class_loss * current_num_tokens
-                running_kd_loss += kd_loss * current_num_tokens
+                # Undo the per-microbatch means before normalizing gradients
+                # once by the total number of valid tokens in the step.
+                class_loss = class_loss * current_num_tokens
+                kd_loss = kd_loss * current_num_tokens
+                running_class_loss += class_loss.detach()
+                running_kd_loss += kd_loss.detach()
                 current_loss = (
                     1 - self._kd_ratio
                 ) * class_loss + self._kd_ratio * kd_loss
@@ -679,8 +683,8 @@ class KDRecipeSingleDevice(FTRecipeInterface):
                     # Update the number of steps when the weights are updated
                     self.global_step += 1
 
-                    class_loss_to_log = running_class_loss.detach().item() / num_tokens
-                    kd_loss_to_log = running_kd_loss.detach().item() / num_tokens
+                    class_loss_to_log = (running_class_loss / num_tokens).item()
+                    kd_loss_to_log = (running_kd_loss / num_tokens).item()
                     loss_to_log = (
                         1 - self._kd_ratio
                     ) * class_loss_to_log + self._kd_ratio * kd_loss_to_log
