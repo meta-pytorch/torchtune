@@ -122,6 +122,58 @@ class TestPaddedCollateSFT:
         torch.testing.assert_close(padded_result["tokens"], expected_tokens)
         torch.testing.assert_close(padded_result["labels"], expected_labels)
 
+    def test_batch_pad_sequence_to_exact_multiple(self, test_batch):
+        """Test that padding to a multiple that already divides seq_len adds no extra padding."""
+        padded_result = padded_collate_sft(
+            batch=test_batch,
+            padding_idx=self.padding_idx,
+            ignore_idx=self.ignore_idx,
+            pad_to_multiple_of=3,
+        )
+
+        expected_tokens = torch.stack(
+            [
+                torch.tensor([1, 2, 3]),
+                torch.tensor([7, self.padding_idx, self.padding_idx]),
+            ]
+        )
+        expected_labels = torch.stack(
+            [
+                torch.tensor([4, 5, 6]),
+                torch.tensor([10, self.ignore_idx, self.ignore_idx]),
+            ]
+        )
+        torch.testing.assert_close(padded_result["tokens"], expected_tokens)
+        torch.testing.assert_close(padded_result["labels"], expected_labels)
+
+    def test_batch_pad_sequence_to_multiple_of_mismatched_lengths(self):
+        """Test that tokens and labels stay the same length when padded to a multiple."""
+        batch = [
+            {"tokens": [1, 2, 3], "labels": [4, 5]},
+            {"tokens": [7], "labels": [10]},
+        ]
+        padded_result = padded_collate_sft(
+            batch=batch,
+            padding_idx=self.padding_idx,
+            ignore_idx=self.ignore_idx,
+            pad_to_multiple_of=4,
+        )
+
+        expected_tokens = torch.stack(
+            [
+                torch.tensor([1, 2, 3, self.padding_idx]),
+                torch.tensor([7] + [self.padding_idx] * 3),
+            ]
+        )
+        expected_labels = torch.stack(
+            [
+                torch.tensor([4, 5, self.ignore_idx, self.ignore_idx]),
+                torch.tensor([10] + [self.ignore_idx] * 3),
+            ]
+        )
+        torch.testing.assert_close(padded_result["tokens"], expected_tokens)
+        torch.testing.assert_close(padded_result["labels"], expected_labels)
+
 
 class TestPaddedCollateTiledImagesAndMask:
     img_shape = 1, 1, 1
@@ -576,6 +628,22 @@ class TestPaddedCollateDPO:
 
     def test_dpo_collate(self, batch):
         input_ids, labels = padded_collate_dpo(batch, padding_idx=0, ignore_idx=-100)
+        expected_input_ids = torch.tensor(
+            [[1, 2, 3], [11, 12, 0], [7, 8, 0], [15, 16, 17]]
+        )
+        expected_labels = torch.tensor(
+            [[4, 5, 6], [13, 14, -100], [9, 10, -100], [18, 19, 20]]
+        )
+        assert torch.equal(input_ids, expected_input_ids)
+        assert torch.equal(labels, expected_labels)
+
+    def test_dpo_collate_with_pad_to_exact_multiple(self, batch):
+        input_ids, labels = padded_collate_dpo(
+            batch,
+            padding_idx=0,
+            ignore_idx=-100,
+            pad_to_multiple_of=3,
+        )
         expected_input_ids = torch.tensor(
             [[1, 2, 3], [11, 12, 0], [7, 8, 0], [15, 16, 17]]
         )
