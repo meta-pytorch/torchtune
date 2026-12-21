@@ -253,16 +253,12 @@ def padded_collate_sft(
 
     # Pad to multiple of N
     if pad_to_multiple_of > 1:
-        input_ids = F.pad(
-            input_ids,
-            (0, pad_to_multiple_of - (input_ids_seq_len % pad_to_multiple_of)),
-            value=padding_idx,
-        )
-        labels = F.pad(
-            labels,
-            (0, pad_to_multiple_of - (labels_seq_len % pad_to_multiple_of)),
-            value=ignore_idx,
-        )
+        seq_len = input_ids.shape[-1]
+        remainder = seq_len % pad_to_multiple_of
+        if remainder != 0:
+            padding_size = pad_to_multiple_of - remainder
+            input_ids = F.pad(input_ids, (0, padding_size), value=padding_idx)
+            labels = F.pad(labels, (0, padding_size), value=ignore_idx)
     batch_dict = {"tokens": input_ids.long(), "labels": labels.long()}
     if cp_degree > 1:
         batch_size, num_tokens = input_ids.shape
@@ -678,23 +674,20 @@ def padded_collate_dpo(
 
     # Pad to multiple of N
     if pad_to_multiple_of > 1:
-        concatenated_input_ids = F.pad(
-            concatenated_input_ids,
-            (
-                0,
-                pad_to_multiple_of
-                - (concatenated_input_ids.size(1) % pad_to_multiple_of),
-            ),
-            value=padding_idx,
-        )
-        concatenated_labels = F.pad(
-            concatenated_labels,
-            (
-                0,
-                pad_to_multiple_of - (concatenated_labels.size(1) % pad_to_multiple_of),
-            ),
-            value=ignore_idx,
-        )
+        input_ids_remainder = concatenated_input_ids.size(1) % pad_to_multiple_of
+        if input_ids_remainder != 0:
+            concatenated_input_ids = F.pad(
+                concatenated_input_ids,
+                (0, pad_to_multiple_of - input_ids_remainder),
+                value=padding_idx,
+            )
+        labels_remainder = concatenated_labels.size(1) % pad_to_multiple_of
+        if labels_remainder != 0:
+            concatenated_labels = F.pad(
+                concatenated_labels,
+                (0, pad_to_multiple_of - labels_remainder),
+                value=ignore_idx,
+            )
 
     return concatenated_input_ids, concatenated_labels
 
