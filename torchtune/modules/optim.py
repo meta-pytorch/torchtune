@@ -55,9 +55,13 @@ class OptimizerInBackward(Optimizer):
         super().__init__(params, optimizer_kwargs)
 
     def _step_and_clear(self, param):
-        idx = self._param_to_index[param]
-        self._optimizers[idx].step()
-        self._optimizers[idx].zero_grad()
+        optimizer = self._optimizers[self._param_to_index[param]]
+        # Schedulers update the wrapper's single parameter group, including
+        # before the first backward when warmup can set the learning rate to zero.
+        if "lr" in self.param_groups[0]:
+            optimizer.param_groups[0]["lr"] = self.param_groups[0]["lr"]
+        optimizer.step()
+        optimizer.zero_grad()
 
     def step(self, closure=None):
         if closure is not None:

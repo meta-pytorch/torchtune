@@ -5,6 +5,8 @@
 # LICENSE file in the root directory of this source tree.
 
 # test_optim.py
+from copy import deepcopy
+
 import pytest
 import torch
 
@@ -12,6 +14,7 @@ import torch.nn as nn
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import StepLR
 from torchtune.modules.optim import OptimizerInBackward
+from torchtune.training.lr_schedulers import get_cosine_schedule_with_warmup
 
 
 class TestOptimizerInBackward:
@@ -75,6 +78,32 @@ class TestOptimizerInBackward:
         scheduler.step()
         post_step_lr = scheduler.get_last_lr()[0]
         assert post_step_lr == initial_lr * 0.1  # lr should be multiplied by gamma
+
+    @pytest.mark.parametrize("optimizer_cls", [torch.optim.SGD, AdamW])
+    def test_scheduled_updates_match_regular_optimizer(self, optimizer_cls):
+        model = nn.Linear(2, 1)
+        reference = deepcopy(model)
+        optimizer = OptimizerInBackward(model.parameters(), optimizer_cls, lr=0.01)
+        regular = optimizer_cls(reference.parameters(), lr=0.01)
+        scheduler, regular_scheduler = [
+            get_cosine_schedule_with_warmup(
+                opt, num_warmup_steps=2, num_training_steps=5
+            )
+            for opt in (optimizer, regular)
+        ]
+
+        # Compare the actual updates through warmup and decay, starting at zero LR.
+        x = torch.ones(1, 2)
+        for _ in range(5):
+            optimizer.zero_grad()
+            regular.zero_grad()
+            model(x).sum().backward()
+            reference(x).sum().backward()
+            optimizer.step()
+            regular.step()
+            torch.testing.assert_close(model.state_dict(), reference.state_dict())
+            scheduler.step()
+            regular_scheduler.step()
 
     def test_throws_error_when_step_called_with_closure(self, dummy_model):
         """We don't implement with closure yet."""
