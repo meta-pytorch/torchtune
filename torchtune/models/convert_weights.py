@@ -266,7 +266,14 @@ def tune_to_peft_adapter_weights(
     num_kv_heads: int = 32,
     dim: int = 4096,
     head_dim: Optional[int] = None,
+    *,
+    permute_qk: bool = True,
 ):
+    """Convert adapter weights to PEFT, matching the base model's rotary layout.
+
+    Set permute_qk=False for models such as Qwen2 and Qwen3 whose query and
+    key projections already use the Hugging Face row order.
+    """
     converted_state_dict = {}
     full_mapping = {}
     # Rather than recreate a separate mapping for LoRA adapter weights, we re-use the
@@ -301,9 +308,9 @@ def tune_to_peft_adapter_weights(
 
     for key, value in state_dict.items():
         new_key = get_mapped_key(key, full_mapping)
-        if "q_proj" in new_key and "lora_B" in new_key:
+        if permute_qk and "q_proj" in new_key and "lora_B" in new_key:
             value = _permute_lora_matrix(value, num_heads)
-        elif "k_proj" in new_key and "lora_B" in new_key:
+        elif permute_qk and "k_proj" in new_key and "lora_B" in new_key:
             value = _permute_lora_matrix(value, num_kv_heads)
         converted_state_dict["base_model.model." + new_key] = value
     return converted_state_dict

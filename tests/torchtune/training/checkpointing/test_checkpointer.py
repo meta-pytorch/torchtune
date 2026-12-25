@@ -380,6 +380,33 @@ class TestHFLlama2FullModelCheckpointer:
         # Check that the empty adapter we saved is the one loaded succesfully
         assert len(output_state_dict_2.keys()) == 0
 
+    @pytest.mark.parametrize("model_type", ["QWEN2", "QWEN3", "LLAMA2"])
+    def test_peft_projection_layout(self, llama2_hf_checkpoints, tmp_path, model_type):
+        checkpoint_file, _ = llama2_hf_checkpoints
+        output_dir = tmp_path / "output_dir"
+        checkpointer = FullModelHFCheckpointer(
+            checkpoint_dir=str(tmp_path / "checkpoint_dir"),
+            checkpoint_files=[checkpoint_file],
+            model_type=model_type,
+            output_dir=str(output_dir),
+        )
+        # Each row has a distinct value so a permutation cannot pass unnoticed.
+        weight = torch.arange(128, dtype=torch.float32).reshape(64, 2)
+        adapter = {
+            f"layers.0.attn.{proj}_proj.lora_b.weight": weight.clone()
+            for proj in ("q", "k", "v")
+        }
+        checkpointer.save_checkpoint({ADAPTER_KEY: adapter}, epoch=1, adapter_only=True)
+        saved = safe_torch_load(
+            output_dir / "epoch_1" / f"{ADAPTER_MODEL_FNAME}.safetensors"
+        )
+        for proj in ("q", "k", "v"):
+            key = f"base_model.model.model.layers.0.self_attn.{proj}_proj.lora_B.weight"
+            expected = weight
+            if model_type == "LLAMA2" and proj in ("q", "k"):
+                expected = weight.view(4, 8, 2, 2).transpose(1, 2).reshape_as(weight)
+            torch.testing.assert_close(saved[key], expected)
+
     def test_save_checkpoint_in_peft_format(
         self,
         single_file_checkpointer: FullModelHFCheckpointer,
