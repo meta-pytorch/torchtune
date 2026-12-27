@@ -380,6 +380,56 @@ class TestHFLlama2FullModelCheckpointer:
         # Check that the empty adapter we saved is the one loaded succesfully
         assert len(output_state_dict_2.keys()) == 0
 
+    @pytest.mark.parametrize("model_type", ["QWEN2", "QWEN3", "LLAMA2"])
+    @pytest.mark.parametrize("kv_heads", [4, 2])
+    def test_peft_projection_layout(
+        self, llama2_hf_checkpoints, tmp_path, model_type, kv_heads
+    ):
+        checkpoint_file, _ = llama2_hf_checkpoints
+        output_dir = tmp_path / "output_dir"
+        config_path = tmp_path / "checkpoint_dir" / "config.json"
+        config = json.loads(config_path.read_text())
+        config["num_key_value_heads"] = kv_heads
+        config_path.write_text(json.dumps(config))
+        checkpointer = FullModelHFCheckpointer(
+            checkpoint_dir=str(tmp_path / "checkpoint_dir"),
+            checkpoint_files=[checkpoint_file],
+            model_type=model_type,
+            output_dir=str(output_dir),
+        )
+        # Grouped-query attention has fewer K/V rows than query rows.
+        heads = {"q": 4, "k": kv_heads, "v": kv_heads}
+        adapter = {}
+        updates = {}
+        for index, (proj, count) in enumerate(heads.items()):
+            prefix = f"layers.0.attn.{proj}_proj"
+            a = torch.arange(128, dtype=torch.float32).reshape(2, 64) + index
+            b = torch.arange(count * 32, dtype=torch.float32).reshape(-1, 2)
+            adapter[f"{prefix}.lora_a.weight"] = a
+            adapter[f"{prefix}.lora_b.weight"] = b + index
+            updates[proj] = (b + index) @ a
+        checkpointer.save_checkpoint({ADAPTER_KEY: adapter}, epoch=1, adapter_only=True)
+        saved = safe_torch_load(
+            output_dir / "epoch_1" / f"{ADAPTER_MODEL_FNAME}.safetensors"
+        )
+        for proj, count in heads.items():
+            source = f"layers.0.attn.{proj}_proj"
+            target = f"base_model.model.model.layers.0.self_attn.{proj}_proj"
+            a = adapter[f"{source}.lora_a.weight"]
+            b = adapter[f"{source}.lora_b.weight"]
+            saved_a = saved[f"{target}.lora_A.weight"]
+            saved_b = saved[f"{target}.lora_B.weight"]
+            expected = b
+            update = updates[proj]
+            if model_type == "LLAMA2" and proj in ("q", "k"):
+                # HF groups even rows before odd rows within each head.
+                rows = [*range(0, 16, 2), *range(1, 16, 2)]
+                expected = b.view(count, 16, 2)[:, rows].reshape_as(b)
+                update = update.view(count, 16, 64)[:, rows].reshape_as(update)
+            torch.testing.assert_close(saved_a, a)
+            torch.testing.assert_close(saved_b, expected)
+            torch.testing.assert_close(saved_b @ saved_a, update)
+
     def test_save_checkpoint_in_peft_format(
         self,
         single_file_checkpointer: FullModelHFCheckpointer,

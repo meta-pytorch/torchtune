@@ -949,6 +949,8 @@ class FullModelHFCheckpointer(_CheckpointerInterface):
                     num_kv_heads=config["num_key_value_heads"],
                     dim=config["hidden_size"],
                     head_dim=config.get("head_dim", None),
+                    permute_qk=self._model_type
+                    not in (ModelType.QWEN2, ModelType.QWEN3),
                 )
                 output_path = os.path.join(ckpt_output_dir, ADAPTER_MODEL_FNAME)
                 self._output_fs.mkdirs(output_path, exist_ok=True)
