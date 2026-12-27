@@ -271,7 +271,7 @@ class LoRADPORecipeSingleDevice(FTRecipeInterface):
             and self.max_steps_per_epoch < self._steps_per_epoch
         ):
             self._steps_per_epoch = self.max_steps_per_epoch
-            self.global_step = self.epochs_run * self._steps_per_epoch
+        self.global_step = self.epochs_run * self._steps_per_epoch
 
         if self.save_every_n_steps is None:
             self.save_every_n_steps = self._steps_per_epoch
