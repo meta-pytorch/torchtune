@@ -71,11 +71,11 @@ def reward_hf_to_tune(
         # Skip loading the position embeddings
         if "rotary_emb.inv_freq" not in key:
             new_key = get_mapped_key(key, _REWARD)
-        if "q_proj" in key:
-            value = _permute(value, num_heads)
-        elif "k_proj" in key:
-            value = _permute(value, num_kv_heads)
-        converted_state_dict[new_key] = value
+            if "q_proj" in key:
+                value = _permute(value, num_heads)
+            elif "k_proj" in key:
+                value = _permute(value, num_kv_heads)
+            converted_state_dict[new_key] = value
     return converted_state_dict
 
 
